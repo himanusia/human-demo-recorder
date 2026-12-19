@@ -157,7 +157,7 @@ export function encodeDualMp4({
 
   if (srtPath && subtitledMp4Path) {
     const escapedSrt = srtPath.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'");
-    const vf = `${cropScale},subtitles='${escapedSrt}':force_style='${subtitleStyle}'`;
+    const vf = `${cropScale},subtitles=filename='${escapedSrt}':force_style='${subtitleStyle}'`;
     execFileSync(ffmpegBin, [
       '-y', '-loglevel', 'error',
       '-i', rawMkvPath,
