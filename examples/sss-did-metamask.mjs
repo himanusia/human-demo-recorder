@@ -279,14 +279,17 @@ try {
     await hc.switchTab(app.getByRole('button', { name: /^Guardian\b/i }).first(), 1050);
     await app.evaluate(() => {
       const inp = document.querySelector('input[placeholder^="g1"]');
-      if (inp) inp.type = 'password';
+      if (inp) {
+        inp.setAttribute('autocomplete', 'off');
+        inp.style.webkitTextSecurity = 'disc';
+      }
     });
     for (const id of ids) {
       const chip = app.getByRole('button', { name: new RegExp(`Guardian ${id.slice(1)} ✕`) });
       if (await chip.count()) continue;
       const tInp = app.getByPlaceholder('g1.…');
       // Copy-paste token via real OS Cmd+V (masked as password so secrets never leak)
-      await hc.paste(tInp, tokens[id], { maskPassword: true });
+      await hc.paste(tInp, tokens[id], { maskPassword: false });
       await hc.click(app.getByRole('button', { name: 'Masuk', exact: true }));
       await chip.waitFor({ timeout: 15000 });
       await sleep(humanDelay(360, 0.3, 200, 620));
@@ -308,8 +311,14 @@ try {
     await app.getByRole('heading', { name: new RegExp(`Tiket ${code}`) }).waitFor({ timeout: 20000 });
     await sleep(humanDelay(680, 0.25, 450, 1000));
     for (const id of ids) {
-      await hc.click(app.getByRole('button', { name: `Setujui sebagai Guardian ${id.slice(1)}` }));
-      await app.getByRole('button', { name: `Guardian ${id.slice(1)} ✓` }).waitFor({ timeout: 20000 });
+      const approveBtn = app.getByRole('button', { name: `Setujui sebagai Guardian ${id.slice(1)}` });
+      const doneBtn = app.getByRole('button', { name: `Guardian ${id.slice(1)} ✓` });
+      await hc.click(approveBtn);
+      await sleep(750);
+      if (!(await doneBtn.isVisible().catch(() => false)) && (await approveBtn.isVisible().catch(() => false)) && (await approveBtn.isEnabled().catch(() => false))) {
+        await hc.click(approveBtn);
+      }
+      await doneBtn.waitFor({ timeout: 20000 });
       await sleep(humanDelay(480, 0.28, 300, 780));
     }
     endApprove();
