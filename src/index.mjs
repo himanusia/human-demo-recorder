@@ -1,3 +1,4 @@
+export { OsHumanCursor, humanDelay, KEY, setClipboard, ensureOsDriverBinary } from './os-cursor.mjs';
 export { HumanCursor } from './human-cursor.mjs';
 export {
   EXT_SCHEME,
@@ -8,6 +9,8 @@ export {
   ensureMetaMaskAccounts,
   addCustomNetwork,
   approveMetaMaskUntil,
+  pinMetaMaskInProfile,
+  switchMetaMaskAccountViaSidePanel,
   switchMetaMaskAccount,
 } from './metamask.mjs';
 export {

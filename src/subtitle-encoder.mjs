@@ -91,6 +91,7 @@ export function startScreenRecording({
   rawMkvPath = '/tmp/hdr_raw.mkv',
   screenIndex = 'auto',
   fps = 30,
+  captureCursor = true,
   ffmpegBin = '/opt/homebrew/bin/ffmpeg',
 } = {}) {
   fs.rmSync(rawMkvPath, { force: true });
@@ -101,7 +102,7 @@ export function startScreenRecording({
     '-loglevel', 'error',
     '-f', 'avfoundation',
     '-framerate', String(fps),
-    '-capture_cursor', '0',
+    '-capture_cursor', captureCursor ? '1' : '0',
     '-i', `${resolvedIdx}:none`,
     '-c:v', 'libx264',
     '-preset', 'ultrafast',

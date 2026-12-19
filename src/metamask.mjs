@@ -1,9 +1,14 @@
 /**
- * MetaMask v13+ Playwright helper for real headed browser demo recordings.
- * Supports isolated dummy wallet onboarding, multi-account import, EIP-2255
- * permission revocation on account switch, and HumanCursor-driven popup clicks.
+ * MetaMask v13+ Playwright + OS-level helper for real headed browser demo recordings.
+ * Features:
+ * - Zero automation banner (`ignoreDefaultArgs: ['--enable-automation']`)
+ * - Pre-pinned MetaMask fox icon in Chrome's top-right toolbar
+ * - Fresh random mnemonic onboarding (avoids Profile Sync hangs)
+ * - Fast right-side MetaMask side-panel account switching via real OS clicks
+ * - Adaptive popup confirmation handler driven by OsHumanCursor / HumanCursor
  */
 import fs from 'node:fs';
+import path from 'node:path';
 import { chromium } from 'playwright';
 import { Wallet } from 'ethers';
 
@@ -21,8 +26,25 @@ export function getMetaMaskUrls(extId = DEFAULT_MM_ID) {
 }
 
 /**
- * Launch real headed Chromium with an unpacked MetaMask extension in an
- * isolated temporary profile directory (never touches the user's real browser).
+ * Pin MetaMask in Chrome's toolbar via Default/Preferences so the fox icon
+ * is immediately visible at top-right on launch.
+ */
+export function pinMetaMaskInProfile(profileDir, extId = DEFAULT_MM_ID) {
+  const defDir = path.join(profileDir, 'Default');
+  fs.mkdirSync(defDir, { recursive: true });
+  const prefPath = path.join(defDir, 'Preferences');
+  let pref = {};
+  if (fs.existsSync(prefPath)) {
+    try { pref = JSON.parse(fs.readFileSync(prefPath, 'utf8')); } catch {}
+  }
+  pref.extensions = pref.extensions || {};
+  pref.extensions.pinned_extensions = Array.from(new Set([...(pref.extensions.pinned_extensions || []), extId]));
+  fs.writeFileSync(prefPath, JSON.stringify(pref));
+}
+
+/**
+ * Launch real headed Chromium with unpacked MetaMask in an isolated /tmp profile
+ * and ZERO "controlled by automated test software" infobar.
  */
 export async function launchBrowserWithMetaMask({
   extPath,
@@ -30,13 +52,18 @@ export async function launchBrowserWithMetaMask({
   windowSize = { width: 1440, height: 960 },
   windowPos = { x: 40, y: 40 },
   cleanProfile = true,
+  pinExtension = true,
 } = {}) {
   if (!extPath) throw new Error('extPath is required');
   if (cleanProfile) {
     fs.rmSync(profileDir, { recursive: true, force: true });
   }
+  if (pinExtension) {
+    pinMetaMaskInProfile(profileDir, DEFAULT_MM_ID);
+  }
   const ctx = await chromium.launchPersistentContext(profileDir, {
     headless: false,
+    ignoreDefaultArgs: ['--enable-automation'],
     args: [
       `--disable-extensions-except=${extPath}`,
       `--load-extension=${extPath}`,
@@ -63,8 +90,7 @@ export async function launchBrowserWithMetaMask({
 }
 
 /**
- * Complete MetaMask v13 onboarding using a fresh random mnemonic (prevents
- * MetaMask Profile Sync from hanging on "Syncing..." in the Accounts drawer).
+ * Complete MetaMask v13 onboarding using a fresh random mnemonic.
  */
 export async function onboardMetaMask(mm, {
   mnemonic = Wallet.createRandom().mnemonic.phrase,
@@ -111,7 +137,6 @@ export async function onboardMetaMask(mm, {
 
 /**
  * Ensure `count` accounts exist in MetaMask v13 by importing random private keys.
- * Returns the exact account display names (e.g. ["Account 1", "Imported Account 1", ...]).
  */
 export async function ensureMetaMaskAccounts(mm, count = 3, { urls = getMetaMaskUrls() } = {}) {
   await mm.bringToFront();
@@ -195,7 +220,7 @@ export async function addCustomNetwork(ctx, app, {
   }, { chainId, chainName, rpcUrl, nativeCurrency }).then((r) => { done = r; return r; });
 
   await approveMetaMaskUntil(ctx, async () => done !== null, {
-    pauseBeforeClickMs: 800,
+    pauseBeforeClickMs: 700,
     maxMs: 20000,
     urls,
   });
@@ -204,19 +229,19 @@ export async function addCustomNetwork(ctx, app, {
 
 /**
  * Adaptive popup handler for chained MetaMask v13 confirmations (Connect,
- * Sign, Confirm, Switch network). When `hc` (HumanCursor) is provided, the
- * cursor visibly moves to and clicks each MetaMask button with a ripple.
+ * Sign, Confirm, Switch network). Works with OsHumanCursor (real OS clicks)
+ * or DOM HumanCursor.
  */
 export async function approveMetaMaskUntil(ctx, doneFn, {
   hc = null,
-  pauseBeforeClickMs = 1400,
+  pauseBeforeClickMs = 1150,
   maxMs = 35000,
   urls = getMetaMaskUrls(),
 } = {}) {
   const deadline = Date.now() + maxMs;
   let lastActionMs = Date.now();
   let fallbackTab = null;
-  await sleep(500);
+  await sleep(450);
 
   while (Date.now() < deadline) {
     if (await doneFn().catch(() => false)) break;
@@ -242,16 +267,16 @@ export async function approveMetaMaskUntil(ctx, doneFn, {
     if (popup && !popup.isClosed()) {
       await popup.waitForLoadState('domcontentloaded').catch(() => {});
       await popup.bringToFront().catch(() => {});
-      if (hc) await hc.attach(popup).catch(() => {});
+      if (hc?.attach) await hc.attach(popup).catch(() => {});
 
       const scrollBtn = popup.locator('[data-testid="signature-request-scroll-button"]').first();
       if (await scrollBtn.isVisible().catch(() => false)) {
         if (hc) {
-          await hc.click(scrollBtn, { hoverMinMs: 120, hoverMaxMs: 200 }).catch(() => scrollBtn.click().catch(() => {}));
+          await hc.click(scrollBtn).catch(() => scrollBtn.click().catch(() => {}));
         } else {
           await scrollBtn.click().catch(() => {});
         }
-        await sleep(350);
+        await sleep(320);
       }
 
       const btn = popup.getByRole('button', { name: /^(Connect|Next|Confirm|Sign|Approve|Switch network|Got it)$/i }).first();
@@ -259,17 +284,17 @@ export async function approveMetaMaskUntil(ctx, doneFn, {
         await sleep(pauseBeforeClickMs);
         if (!popup.isClosed()) {
           if (hc) {
-            await hc.click(btn, { hoverMinMs: 200, hoverMaxMs: 320, postMinMs: 120, postMaxMs: 200 }).catch(() => btn.click().catch(() => {}));
+            await hc.click(btn).catch(() => btn.click().catch(() => {}));
           } else {
             await btn.click().catch(() => {});
           }
           lastActionMs = Date.now();
-          await sleep(700);
+          await sleep(650);
         }
         continue;
       }
     }
-    await sleep(250);
+    await sleep(220);
   }
 
   if (fallbackTab && !fallbackTab.isClosed()) {
@@ -278,16 +303,58 @@ export async function approveMetaMaskUntil(ctx, doneFn, {
 }
 
 /**
- * Switch active MetaMask account cleanly:
- * 1. Revokes site `eth_accounts` permission (EIP-2255) on `app` so next request binds cleanly.
- * 2. Switches to `mm` tab with a natural settle pause.
- * 3. Visibly opens the account switcher and selects `accountName` via HumanCursor (when provided).
- * 4. Returns to `app` tab with a natural settle pause and re-attaches cursor.
+ * Fast, natural account switching via Chrome's pinned MetaMask extension icon
+ * on the top-right toolbar (opens MetaMask right-side panel directly without
+ * leaving the app tab!). Requires OsHumanCursor.
+ *
+ * accountIndex: 0 = Account 1, 1 = Imported Account 1, 2 = Imported Account 2
+ */
+export async function switchMetaMaskAccountViaSidePanel(app, accountIndex, {
+  hc,
+  pauseMs = 700,
+} = {}) {
+  if (!hc?.clickScreen) throw new Error('switchMetaMaskAccountViaSidePanel requires OsHumanCursor');
+
+  // Revoke site eth_accounts permission (EIP-2255) so next eth_requestAccounts binds cleanly
+  await app.evaluate(async () => {
+    try {
+      if (window.ethereum) {
+        await window.ethereum.request({
+          method: 'wallet_revokePermissions',
+          params: [{ eth_accounts: {} }],
+        });
+      }
+    } catch {}
+  }).catch(() => {});
+
+  const orig = await hc.getPageOrigin(app);
+  const foxX = orig.winX + orig.outerW - 148;
+  const foxY = orig.winY + 62;
+  const accHeaderX = orig.winX + orig.outerW - 260;
+  const accHeaderY = orig.winY + 148;
+  const rowX = orig.winX + orig.outerW - 210;
+  const rowOffsetsY = [332, 516, 598]; // Account 1, Imported Account 1, Imported Account 2
+  const rowY = orig.winY + (rowOffsetsY[accountIndex] ?? 332);
+  const closeX = orig.winX + orig.outerW - 24;
+  const closeY = orig.winY + 106;
+
+  // 1. Click pinned MetaMask fox icon in top-right toolbar
+  await hc.clickScreen(foxX, foxY, { postMs: 850 });
+  // 2. Click Account switcher header inside right-side MetaMask panel
+  await hc.clickScreen(accHeaderX, accHeaderY, { postMs: 750 });
+  // 3. Click target account row
+  await hc.clickScreen(rowX, rowY, { postMs: pauseMs });
+  // 4. Close side panel cleanly via its X button
+  await hc.clickScreen(closeX, closeY, { postMs: 420 });
+}
+
+/**
+ * Legacy tab-based account switcher (used during pre-recording setup before closing mm tab).
  */
 export async function switchMetaMaskAccount(mm, app, accountName, {
   hc = null,
-  pauseMs = 1000,
-  tabSettleMs = 600,
+  pauseMs = 800,
+  tabSettleMs = 450,
   urls = getMetaMaskUrls(),
 } = {}) {
   await app.evaluate(async () => {
@@ -301,14 +368,12 @@ export async function switchMetaMaskAccount(mm, app, accountName, {
     } catch {}
   }).catch(() => {});
 
-  await sleep(260);
   await mm.bringToFront();
   if (!mm.url().endsWith('#/')) {
     await mm.goto(`${urls.home}#/`, { waitUntil: 'domcontentloaded' }).catch(() => {});
-    await sleep(900);
+    await sleep(800);
   }
   await sleep(tabSettleMs);
-  if (hc) await hc.attach(mm).catch(() => {});
 
   const menuBtn = mm.locator('[data-testid="account-menu-icon"]').first();
   await menuBtn.waitFor({ timeout: 10000 });
@@ -316,7 +381,7 @@ export async function switchMetaMaskAccount(mm, app, accountName, {
   await sleep(220);
 
   if (hc) {
-    await hc.click(menuBtn, { force: true, hoverMinMs: 200, hoverMaxMs: 320 });
+    await hc.click(menuBtn, { force: true });
   } else {
     await menuBtn.click({ force: true });
   }
@@ -325,13 +390,11 @@ export async function switchMetaMaskAccount(mm, app, accountName, {
   const target = mm.getByText(accountName, { exact: true }).first();
   await target.waitFor({ timeout: 10000 });
   if (hc) {
-    await hc.click(target, { hoverMinMs: 220, hoverMaxMs: 340 });
+    await hc.click(target);
   } else {
     await target.click();
   }
   await sleep(pauseMs);
-
   await app.bringToFront();
   await sleep(tabSettleMs);
-  if (hc) await hc.attach(app).catch(() => {});
 }
