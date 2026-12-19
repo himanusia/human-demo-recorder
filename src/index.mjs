@@ -14,6 +14,7 @@ export {
   DEFAULT_SUBTITLE_STYLE,
   fmtSrtTime,
   fmtMmSs,
+  detectScreenIndex,
   CueTracker,
   startScreenRecording,
   stopScreenRecording,

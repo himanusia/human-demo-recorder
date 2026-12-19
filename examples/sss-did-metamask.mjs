@@ -78,7 +78,7 @@ await hc.setVisual(680, 420, app);
 await sleep(800);
 
 console.log('3) Starting real screen recording via ffmpeg avfoundation...');
-const ff = startScreenRecording({ rawMkvPath: RAW_MKV, screenIndex: '0', fps: 30 });
+const ff = startScreenRecording({ rawMkvPath: RAW_MKV, screenIndex: 'auto', fps: 30 });
 await sleep(900);
 const tracker = new CueTracker(Date.now());
 
@@ -233,7 +233,7 @@ try {
   if (atkRes.status !== 201) throw new Error(`Attacker initiate failed: ${atkRes.status} ${await atkRes.text()}`);
 
   end = tracker.start('Saat perangkat hilang, bagaimana jika penyerang ikut membuka permintaan pemulihan palsu? Kita buka tab Pemulihan, dan sistem langsung menampilkan peringatan merah permintaan asing.');
-  await hc.switchTab(app.getByRole('button', { name: /^Pemulihan$/i }), 1100);
+  await hc.switchTab(app.getByRole('button', { name: /^Pemulihan\b/i }), 1100);
   await app.getByText('Ada permintaan pemulihan yang bukan dari perangkat ini').waitFor({ timeout: 20000 });
   await sleep(2000);
   end();
@@ -297,7 +297,7 @@ try {
   await runGuardiansApproval(cancelCode, ['g1', 'g2', 'g4'], true);
 
   end = tracker.start('Kuorum 3 dari 5 tercapai. Kita kembali ke tab Pemulihan dan klik Rekonstruksi recovery key dan batalkan. Browser memverifikasi Merkle proof tiap share dulu sebelum merekonstruksi kunci dan membatalkan serangan di Besu.');
-  await hc.switchTab(app.getByRole('button', { name: /^Pemulihan$/i }), 1050);
+  await hc.switchTab(app.getByRole('button', { name: /^Pemulihan\b/i }), 1050);
   await hc.click(app.getByRole('button', { name: /Rekonstruksi recovery key & batalkan/i }));
   await app.getByText('Ada permintaan pemulihan yang bukan dari perangkat ini').waitFor({ state: 'detached', timeout: 45000 }).catch(() => {});
   await sleep(1900);
@@ -332,7 +332,7 @@ try {
   await runGuardiansApproval(recCode, ['g2', 'g3', 'g5'], false);
 
   end = tracker.start('Kita kembali ke tab Pemulihan. Meskipun kuorum 3 dari 5 sudah terpenuhi, smart contract tetap menahan eksekusi selama timelock 20 detik agar pembajakan diam-diam selalu bisa dicegah.');
-  await hc.switchTab(app.getByRole('button', { name: /^Pemulihan$/i }), 1050);
+  await hc.switchTab(app.getByRole('button', { name: /^Pemulihan\b/i }), 1050);
   const execBtn = app.getByRole('button', { name: /Ambil share, rekonstruksi/i });
   for (let w = 0; w < 35; w++) {
     const enabled = await execBtn.isEnabled().catch(() => false);

@@ -3,7 +3,7 @@
  * encoder (100% clean dubbing MP4 + natural floating-subtitle MP4).
  */
 import fs from 'node:fs';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFileSync, spawnSync } from 'node:child_process';
 
 export const DEFAULT_SUBTITLE_STYLE =
   'FontName=Helvetica Neue,FontSize=14,PrimaryColour=&H00FFFFFF,BackColour=&H8C0F172A,BorderStyle=4,Outline=0,Shadow=0,Alignment=2,MarginV=24,MarginL=72,MarginR=72';
@@ -19,6 +19,21 @@ export function fmtSrtTime(sec) {
 export function fmtMmSs(sec) {
   const s = Math.max(0, Math.round(sec));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Auto-detect macOS avfoundation video index for "Capture screen 0"
+ * so we never accidentally capture the FaceTime/Continuity webcam.
+ */
+export function detectScreenIndex(ffmpegBin = '/opt/homebrew/bin/ffmpeg') {
+  const res = spawnSync(ffmpegBin, ['-f', 'avfoundation', '-list_devices', 'true', '-i', ''], {
+    encoding: 'utf8',
+  });
+  const text = `${res.stdout || ''}\n${res.stderr || ''}`;
+  const videoSection = text.split('AVFoundation audio devices:')[0] || text;
+  const m = videoSection.match(/\[(\d+)\]\s+Capture screen 0/i) || videoSection.match(/\[(\d+)\]\s+Capture screen/i);
+  if (m) return m[1];
+  return '1';
 }
 
 /**
@@ -70,21 +85,24 @@ export class CueTracker {
 
 /**
  * Start macOS screen recording via ffmpeg avfoundation.
+ * Automatically resolves "Capture screen 0" when screenIndex is 'auto'.
  */
 export function startScreenRecording({
   rawMkvPath = '/tmp/hdr_raw.mkv',
-  screenIndex = '0',
+  screenIndex = 'auto',
   fps = 30,
   ffmpegBin = '/opt/homebrew/bin/ffmpeg',
 } = {}) {
   fs.rmSync(rawMkvPath, { force: true });
+  const resolvedIdx = screenIndex === 'auto' ? detectScreenIndex(ffmpegBin) : String(screenIndex);
+  console.log(`avfoundation screen index: ${resolvedIdx}`);
   const proc = spawn(ffmpegBin, [
     '-y',
     '-loglevel', 'error',
     '-f', 'avfoundation',
     '-framerate', String(fps),
     '-capture_cursor', '0',
-    '-i', `${screenIndex}:none`,
+    '-i', `${resolvedIdx}:none`,
     '-c:v', 'libx264',
     '-preset', 'ultrafast',
     '-crf', '18',
