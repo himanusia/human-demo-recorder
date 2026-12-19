@@ -121,7 +121,7 @@ export class OsHumanCursor {
   /** Map a Playwright page viewport coordinate (vx, vy) to macOS global screen coordinates. */
   async getPageOrigin(page) {
     return await page.evaluate(() => {
-      const chromeLeft = Math.max(0, Math.round((window.outerWidth - window.innerWidth) / 2));
+      const chromeLeft = 0; // macOS Chrome viewport is flush-left even when right-side extension panel is open
       const chromeTop = Math.max(0, Math.round(window.outerHeight - window.innerHeight));
       return {
         ox: window.screenX + chromeLeft,

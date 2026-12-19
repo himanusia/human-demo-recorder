@@ -72,15 +72,20 @@ const chainRes = await addCustomNetwork(ctx, app, {
 });
 console.log('Add Besu chain:', chainRes);
 
-// Close MetaMask onboarding tab so only the single clean app tab + pinned right-side fox icon remain!
+// Close MetaMask onboarding tab & about:blank so only the single clean app tab + pinned right-side fox icon remain!
 await app.bringToFront();
-await mm.close().catch(() => {});
+for (const p of ctx.pages()) {
+  if (p !== app) await p.close().catch(() => {});
+}
 await app.goto(APP_URL, { waitUntil: 'networkidle' });
 await sleep(700);
 
 // Start native macOS OS-level cursor & keyboard driver
 const hc = new OsHumanCursor();
 await hc.start();
+// Ensure Account 1 is active and side panel is closed cleanly before recording begins
+await switchMetaMaskAccountViaSidePanel(app, 0, { hc, pauseMs: 420 });
+await app.bringToFront();
 await hc.moveToScreen(680, 440, 120);
 await sleep(500);
 

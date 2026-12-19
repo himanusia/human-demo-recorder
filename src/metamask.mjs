@@ -338,8 +338,11 @@ export async function switchMetaMaskAccountViaSidePanel(app, accountIndex, {
   const closeX = orig.winX + orig.outerW - 24;
   const closeY = orig.winY + 106;
 
-  // 1. Click pinned MetaMask fox icon in top-right toolbar
-  await hc.clickScreen(foxX, foxY, { postMs: 850 });
+  // 1. Click pinned MetaMask fox icon in top-right toolbar (only if side panel isn't already open)
+  const panelOpen = (orig.outerW - orig.innerW) > 120;
+  if (!panelOpen) {
+    await hc.clickScreen(foxX, foxY, { postMs: 850 });
+  }
   // 2. Click Account switcher header inside right-side MetaMask panel
   await hc.clickScreen(accHeaderX, accHeaderY, { postMs: 750 });
   // 3. Click target account row
