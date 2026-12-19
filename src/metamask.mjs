@@ -39,6 +39,10 @@ export function pinMetaMaskInProfile(profileDir, extId = DEFAULT_MM_ID) {
   }
   pref.extensions = pref.extensions || {};
   pref.extensions.pinned_extensions = Array.from(new Set([...(pref.extensions.pinned_extensions || []), extId]));
+  pref.credentials_enable_service = false;
+  pref.profile = pref.profile || {};
+  pref.profile.password_manager_enabled = false;
+  pref.profile.password_manager_leak_detection = false;
   fs.writeFileSync(prefPath, JSON.stringify(pref));
 }
 
@@ -71,6 +75,8 @@ export async function launchBrowserWithMetaMask({
       `--window-position=${windowPos.x},${windowPos.y}`,
       '--no-first-run',
       '--no-default-browser-check',
+      '--disable-save-password-bubble',
+      '--disable-features=PasswordManagerOnboarding,PasswordLeakDetection,AutofillServerCommunication',
     ],
     viewport: null,
   });
@@ -234,71 +240,110 @@ export async function addCustomNetwork(ctx, app, {
  */
 export async function approveMetaMaskUntil(ctx, doneFn, {
   hc = null,
+  app = null,
   pauseBeforeClickMs = 1150,
   maxMs = 35000,
   urls = getMetaMaskUrls(),
 } = {}) {
   const deadline = Date.now() + maxMs;
-  let lastActionMs = Date.now();
+  const targetApp = app || ctx.pages().find((p) => !p.isClosed() && !p.url().startsWith(EXT_SCHEME));
+  await sleep(650);
+
+  let openedPanelManually = false;
+  let stepCount = 0;
   let fallbackTab = null;
-  await sleep(450);
+  let lastActionMs = Date.now();
 
   while (Date.now() < deadline) {
     if (await doneFn().catch(() => false)) break;
 
+    // 1. If a standalone notification.html popup window exists, click inside it with real OS cursor
     let popup = ctx.pages().find(
       (p) => !p.isClosed() && (p.url().includes('notification.html') || p.url().includes('#/confirm') || p.url().includes('#/connect'))
     );
-
-    if (!popup && Date.now() - lastActionMs > 4500 && (!fallbackTab || fallbackTab.isClosed())) {
+    // Pre-recording setup (!hc) may need notification.html tab if no OS cursor is active
+    if (!hc && !popup && Date.now() - lastActionMs > 2200 && (!fallbackTab || fallbackTab.isClosed())) {
       const p = await ctx.newPage();
       await p.goto(urls.notification, { waitUntil: 'domcontentloaded' }).catch(() => {});
       await sleep(700);
       const hasBtn = await p.getByRole('button', { name: /^(Connect|Next|Confirm|Sign|Approve|Switch network|Got it)$/i }).first().isVisible().catch(() => false);
-      if (hasBtn) {
-        fallbackTab = p;
-        popup = p;
-      } else {
-        await p.close().catch(() => {});
-        lastActionMs = Date.now();
-      }
+      if (hasBtn) { fallbackTab = p; popup = p; }
+      else { await p.close().catch(() => {}); lastActionMs = Date.now(); }
     }
-
     if (popup && !popup.isClosed()) {
       await popup.waitForLoadState('domcontentloaded').catch(() => {});
       await popup.bringToFront().catch(() => {});
-      if (hc?.attach) await hc.attach(popup).catch(() => {});
-
       const scrollBtn = popup.locator('[data-testid="signature-request-scroll-button"]').first();
       if (await scrollBtn.isVisible().catch(() => false)) {
-        if (hc) {
-          await hc.click(scrollBtn).catch(() => scrollBtn.click().catch(() => {}));
-        } else {
-          await scrollBtn.click().catch(() => {});
-        }
+        if (hc) await hc.click(scrollBtn).catch(() => scrollBtn.click().catch(() => {}));
+        else await scrollBtn.click().catch(() => {});
         await sleep(320);
       }
-
       const btn = popup.getByRole('button', { name: /^(Connect|Next|Confirm|Sign|Approve|Switch network|Got it)$/i }).first();
       if (await btn.isVisible().catch(() => false) && await btn.isEnabled().catch(() => false)) {
         await sleep(pauseBeforeClickMs);
         if (!popup.isClosed()) {
-          if (hc) {
-            await hc.click(btn).catch(() => btn.click().catch(() => {}));
-          } else {
-            await btn.click().catch(() => {});
-          }
-          lastActionMs = Date.now();
-          await sleep(650);
+          if (hc) await hc.click(btn).catch(() => btn.click().catch(() => {}));
+          else await btn.click().catch(() => {});
+          stepCount++;
+          await sleep(800);
         }
         continue;
       }
     }
-    await sleep(220);
+
+    // 2. Right-side MetaMask extension panel flow (natural OS cursor clicks inside open right-side panel!)
+    if (hc?.clickScreen && targetApp && !targetApp.isClosed()) {
+      const orig = await hc.getPageOrigin(targetApp).catch(() => null);
+      if (orig) {
+        const panelOpen = (orig.outerW - orig.innerW) > 120;
+        if (!panelOpen && !openedPanelManually && stepCount === 0) {
+          // Click pinned MetaMask fox icon in top-right toolbar to open the pending request in the right-side panel
+          const foxX = orig.winX + orig.outerW - 150;
+          const foxY = orig.winY + 65;
+          await hc.clickScreen(foxX, foxY, { postMs: 950 });
+          openedPanelManually = true;
+          continue;
+        }
+        if (panelOpen) {
+          // Wait briefly so viewer clearly sees the Connect / Sign prompt inside the right-side MetaMask panel
+          await sleep(stepCount === 0 ? pauseBeforeClickMs : Math.round(pauseBeforeClickMs * 0.85));
+          if (await doneFn().catch(() => false)) break;
+
+          // Gently scroll down inside the right-side panel in case a long EIP-712 / EIP-191 message needs scrolling
+          const midPanelX = orig.winX + orig.outerW - 185;
+          const midPanelY = orig.winY + 520;
+          await hc.moveToScreen(midPanelX, midPanelY, 80);
+          await hc.smoothScroll(-280, 6);
+          await sleep(220);
+
+          // Click primary bottom-right CTA button (Connect / Next / Confirm / Sign) inside the right-side panel
+          const ctaX = orig.winX + orig.outerW - 102;
+          const ctaY = orig.winY + orig.outerH - 46;
+          await hc.clickScreen(ctaX, ctaY, {
+            hoverMs: 260,
+            postMs: 950,
+          });
+          stepCount++;
+          continue;
+        }
+      }
+    }
+
+    await sleep(260);
   }
 
   if (fallbackTab && !fallbackTab.isClosed()) {
     await fallbackTab.close().catch(() => {});
+  }
+  // Close right-side panel cleanly if it remained open after approval completed
+  if (hc?.clickScreen && targetApp && !targetApp.isClosed()) {
+    const orig = await hc.getPageOrigin(targetApp).catch(() => null);
+    if (orig && (orig.outerW - orig.innerW) > 120) {
+      const closeX = orig.winX + orig.outerW - 24;
+      const closeY = orig.winY + 106;
+      await hc.clickScreen(closeX, closeY, { postMs: 380 });
+    }
   }
 }
 
