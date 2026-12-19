@@ -257,19 +257,18 @@ export class OsHumanCursor {
       postMs: humanDelay(420, 0.25, 280, 680),
     });
     const diff = info.target - info.cur;
-    if (diff === 0) {
-      // Already on target option: pause briefly so viewer sees the native menu, then close cleanly with Escape
-      await sleep(humanDelay(340, 0.22, 220, 500));
-      await this._req({ op: 'key', code: KEY.ESCAPE });
-      await sleep(humanDelay(260, 0.22, 180, 400));
-    } else {
-      const keyCode = diff > 0 ? KEY.DOWN : KEY.UP;
-      for (let i = 0; i < Math.abs(diff); i++) {
-        await this._req({ op: 'key', code: keyCode });
-        await sleep(humanDelay(280, 0.28, 170, 480));
-      }
-      await this._req({ op: 'key', code: KEY.RETURN });
-      await sleep(humanDelay(320, 0.26, 200, 540));
+    // macOS Chrome <select> opens a modal Cocoa NSMenu aligned over the select box
+    // (currently-selected option sits right over the box; each adjacent option is ~26px).
+    // Moving & clicking the target row closes the modal NSMenu cleanly without swallowing the next click.
+    const sbox = await this.locatorScreenBox(locator);
+    if (sbox) {
+      const itemX = sbox.x + sbox.width * rand(0.35, 0.58);
+      const itemY = sbox.y + sbox.height * 0.5 + diff * 26;
+      await sleep(humanDelay(320, 0.24, 210, 480));
+      await this.clickScreen(itemX, itemY, {
+        hoverMs: humanDelay(200, 0.25, 120, 340),
+        postMs: humanDelay(300, 0.24, 190, 460),
+      });
     }
 
     // Verify selection took effect (fallback if OS focus was stolen)
