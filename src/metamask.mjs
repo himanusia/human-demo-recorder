@@ -250,7 +250,7 @@ export async function approveMetaMaskUntil(ctx, doneFn, {
       (p) => !p.isClosed() && (p.url().includes('notification.html') || p.url().includes('#/confirm') || p.url().includes('#/connect'))
     );
 
-    if (!popup && Date.now() - lastActionMs > 2800 && (!fallbackTab || fallbackTab.isClosed())) {
+    if (!popup && Date.now() - lastActionMs > 7000 && (!fallbackTab || fallbackTab.isClosed())) {
       const p = await ctx.newPage();
       await p.goto(urls.notification, { waitUntil: 'domcontentloaded' }).catch(() => {});
       await sleep(700);
@@ -327,9 +327,11 @@ export async function switchMetaMaskAccountViaSidePanel(app, accountIndex, {
     } catch {}
   }).catch(() => {});
 
-  const orig = await hc.getPageOrigin(app);
-  const foxX = orig.winX + orig.outerW - 148;
-  const foxY = orig.winY + 62;
+  await app.bringToFront();
+  await sleep(180);
+  let orig = await hc.getPageOrigin(app);
+  const foxX = orig.winX + orig.outerW - 150;
+  const foxY = orig.winY + 65;
   const accHeaderX = orig.winX + orig.outerW - 260;
   const accHeaderY = orig.winY + 148;
   const rowX = orig.winX + orig.outerW - 210;
@@ -339,16 +341,29 @@ export async function switchMetaMaskAccountViaSidePanel(app, accountIndex, {
   const closeY = orig.winY + 106;
 
   // 1. Click pinned MetaMask fox icon in top-right toolbar (only if side panel isn't already open)
-  const panelOpen = (orig.outerW - orig.innerW) > 120;
-  if (!panelOpen) {
-    await hc.clickScreen(foxX, foxY, { postMs: 850 });
+  if ((orig.outerW - orig.innerW) <= 120) {
+    await hc.clickScreen(foxX, foxY, { postMs: 500 });
+    for (let i = 0; i < 12; i++) {
+      orig = await hc.getPageOrigin(app);
+      if ((orig.outerW - orig.innerW) > 120) break;
+      await sleep(180);
+    }
+    if ((orig.outerW - orig.innerW) <= 120) {
+      await hc.clickScreen(foxX, foxY, { postMs: 650 });
+    }
+    // Wait for MetaMask side-panel React UI to finish painting
+    await sleep(850);
   }
   // 2. Click Account switcher header inside right-side MetaMask panel
-  await hc.clickScreen(accHeaderX, accHeaderY, { postMs: 750 });
+  await hc.clickScreen(accHeaderX, accHeaderY, { postMs: 950 });
   // 3. Click target account row
-  await hc.clickScreen(rowX, rowY, { postMs: pauseMs });
-  // 4. Close side panel cleanly via its X button
-  await hc.clickScreen(closeX, closeY, { postMs: 420 });
+  await hc.clickScreen(rowX, rowY, { postMs: Math.max(pauseMs, 750) });
+  // 4. Close side panel cleanly via its X button and verify it closed
+  await hc.clickScreen(closeX, closeY, { postMs: 500 });
+  orig = await hc.getPageOrigin(app);
+  if ((orig.outerW - orig.innerW) > 120) {
+    await hc.clickScreen(closeX, closeY, { postMs: 450 });
+  }
 }
 
 /**
