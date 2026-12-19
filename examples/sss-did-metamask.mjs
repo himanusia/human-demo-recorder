@@ -95,6 +95,7 @@ await sleep(900);
 const tracker = new CueTracker(Date.now());
 
 try {
+  console.log('BEAT 1:');
   // === BEAT 1: Intro + Pilih MetaMask (native dropdown) + Kenapa 3 dari 5 & 2 Kunci ===
   let end = tracker.start('Halo, di sini saya akan mendemokan sistem pemulihan identitas terdesentralisasi atau DID berbasis Shamir Secret Sharing 3 dari 5 yang berjalan langsung di Hyperledger Besu dengan dompet MetaMask.');
   await hc.idleWander(3300);
@@ -136,6 +137,7 @@ try {
   await hc.idleWander(1400);
   end();
 
+  console.log('BEAT 2:');
   // === BEAT 2: Login Lintas Aplikasi (Portal Klinik & Pasar Digital) via MetaMask EIP-712 ===
   end = tracker.start('Selanjutnya kita masuk ke tab Aplikasi untuk menguji login lintas layanan dengan satu DID tanpa password baru.');
   await hc.switchTab(app.getByRole('button', { name: /^Aplikasi$/i }), 1050);
@@ -165,6 +167,7 @@ try {
   await sleep(humanDelay(1200, 0.22, 850, 1650));
   end();
 
+  console.log('BEAT 3:');
   // === BEAT 3: Rotasi Auth Key (v1 -> v2) via Right-Side MetaMask Panel, lalu Simulasi Perangkat Hilang ===
   end = tracker.start('Sekarang kita kembali ke tab Identitas. Jika pemilik ingin merotasi auth key secara rutin, kita tidak perlu mengganggu guardian atau menunggu timelock karena kunci lama masih kita pegang.');
   await hc.switchTab(app.getByRole('button', { name: /^Identitas$/i }), 1050);
@@ -219,6 +222,7 @@ try {
   await sleep(humanDelay(1350, 0.22, 1000, 1800));
   end();
 
+  console.log('BEAT 4:');
   // === BEAT 4: Simulasi Serangan Penyerang (Permintaan Asing) ===
   const didStr = await app.evaluate(() => {
     const m = document.body.innerText.match(/did:sss:0x[a-fA-F0-9]{40}/);
@@ -305,6 +309,7 @@ try {
     endApprove();
   }
 
+  console.log('BEAT 5:');
   // === BEAT 5: Block & Copy Cancel Ticket Code -> Guardian Cancel ===
   end = tracker.start(`Sistem membuat kode tiket ${cancelCode} sebagai verifikasi out-of-band. Saya blok dan salin kodenya dulu, lalu pindah ke tab Guardian untuk menguji validasi kode ini.`);
   const cancelCodeEl = app.getByText(cancelCode, { exact: true }).first();
@@ -323,6 +328,7 @@ try {
   await sleep(humanDelay(1600, 0.22, 1200, 2100));
   end();
 
+  console.log('BEAT 6:');
   // === BEAT 6: Pemulihan Resmi ke MetaMask Account 3 + Kombinasi Berbeda (g2, g3, g5) + Timelock 20s ===
   end = tracker.start('Serangan berhasil dibatalkan dan recovery key langsung dihapus dari memori browser. Sekarang pemilik berpindah ke Account 3 lewat ikon MetaMask di kanan atas, lalu membuka permintaan pemulihan resmi.');
   await switchMetaMaskAccountViaSidePanel(app, 2, { hc, pauseMs: 750 });
@@ -385,6 +391,7 @@ try {
   await hc.idleWander(1600);
   end();
 
+  console.log('BEAT 7:');
   // === BEAT 7: Bukti Pencabutan Sesi Lama (Aplikasi -> Cek sesi aktif) ===
   end = tracker.start('Sekarang kita buktikan keamanan lintas aplikasi. Saya buka tab Aplikasi lalu klik Cek sesi aktif untuk membuktikan sesi Portal Klinik dari kunci lama otomatis dicabut setelah pemulihan ke versi 3.');
   await hc.switchTab(app.getByRole('button', { name: /^Aplikasi\b/i }).first(), 1050);
@@ -397,6 +404,7 @@ try {
   await hc.idleWander(1600);
   end();
 
+  console.log('BEAT 8:');
   // === BEAT 8: Jejak Audit On-Chain (Riwayat) & Penutup ===
   end = tracker.start('Terakhir kita buka tab Riwayat. Semua peristiwa mulai dari registrasi, rotasi kunci, pembatalan serangan, hingga pemulihan tercatat permanen di Hyperledger Besu QBFT tanpa pernah membocorkan rahasia pengguna.');
   await hc.switchTab(app.getByRole('button', { name: /^Riwayat\b/i }).first(), 1200);

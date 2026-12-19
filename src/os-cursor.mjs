@@ -257,13 +257,20 @@ export class OsHumanCursor {
       postMs: humanDelay(420, 0.25, 280, 680),
     });
     const diff = info.target - info.cur;
-    const keyCode = diff > 0 ? KEY.DOWN : KEY.UP;
-    for (let i = 0; i < Math.abs(diff); i++) {
-      await this._req({ op: 'key', code: keyCode });
-      await sleep(humanDelay(280, 0.28, 170, 480));
+    if (diff === 0) {
+      // Already on target option: pause briefly so viewer sees the native menu, then close cleanly with Escape
+      await sleep(humanDelay(340, 0.22, 220, 500));
+      await this._req({ op: 'key', code: KEY.ESCAPE });
+      await sleep(humanDelay(260, 0.22, 180, 400));
+    } else {
+      const keyCode = diff > 0 ? KEY.DOWN : KEY.UP;
+      for (let i = 0; i < Math.abs(diff); i++) {
+        await this._req({ op: 'key', code: keyCode });
+        await sleep(humanDelay(280, 0.28, 170, 480));
+      }
+      await this._req({ op: 'key', code: KEY.RETURN });
+      await sleep(humanDelay(320, 0.26, 200, 540));
     }
-    await this._req({ op: 'key', code: KEY.RETURN });
-    await sleep(humanDelay(320, 0.26, 200, 540));
 
     // Verify selection took effect (fallback if OS focus was stolen)
     const after = await locator.inputValue().catch(() => '');
