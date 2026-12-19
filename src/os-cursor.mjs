@@ -141,8 +141,15 @@ export class OsHumanCursor {
     await locator.waitFor({ state: 'visible', timeout: 15000 });
     await locator.scrollIntoViewIfNeeded().catch(() => {});
     await sleep(humanDelay(80, 0.25, 45, 160));
-    const [box, orig] = await Promise.all([locator.boundingBox(), this.getPageOrigin(page)]);
+    let [box, orig] = await Promise.all([locator.boundingBox(), this.getPageOrigin(page)]);
     if (!box) return null;
+    // Keep target comfortably away from top/bottom window edges (and macOS Dock zone)
+    if (box.y < 60 || box.y + box.height > orig.innerH - 90) {
+      await locator.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' })).catch(() => {});
+      await sleep(120);
+      [box, orig] = await Promise.all([locator.boundingBox(), this.getPageOrigin(page)]);
+      if (!box) return null;
+    }
     return {
       x: orig.ox + box.x,
       y: orig.oy + box.y,
