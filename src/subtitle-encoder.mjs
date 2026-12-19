@@ -156,15 +156,54 @@ export function encodeDualMp4({
   ], { stdio: 'inherit' });
 
   if (srtPath && subtitledMp4Path) {
-    const escapedSrt = srtPath.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'");
-    const vf = `${cropScale},subtitles=filename='${escapedSrt}':force_style='${subtitleStyle}'`;
-    execFileSync(ffmpegBin, [
-      '-y', '-loglevel', 'error',
-      '-i', rawMkvPath,
-      '-vf', vf,
-      '-c:v', 'libx264', '-preset', 'medium', '-crf', '18',
-      '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
-      subtitledMp4Path,
-    ], { stdio: 'inherit' });
+    const hasSubtitlesFilter = (() => {
+      try {
+        const out = execFileSync(ffmpegBin, ['-hide_banner', '-filters'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+        return /\bsubtitles\b/.test(out);
+      } catch { return false; }
+    })();
+
+    if (hasSubtitlesFilter) {
+      const escapedSrt = srtPath.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'");
+      const vf = `${cropScale},subtitles=filename='${escapedSrt}':force_style='${subtitleStyle}'`;
+      execFileSync(ffmpegBin, [
+        '-y', '-loglevel', 'error',
+        '-i', rawMkvPath,
+        '-vf', vf,
+        '-c:v', 'libx264', '-preset', 'medium', '-crf', '18',
+        '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+        subtitledMp4Path,
+      ], { stdio: 'inherit' });
+    } else {
+      // Fallback for ffmpeg builds without libass: render native macOS rounded-pill PNGs via Swift AppKit + overlay filter
+      const tmpSubDir = '/tmp/hdr_sub_pngs';
+      fs.rmSync(tmpSubDir, { recursive: true, force: true });
+      const swiftScript = new URL('./render-subs.swift', import.meta.url).pathname;
+      const manifestRaw = execFileSync('swift', [
+        swiftScript, srtPath, tmpSubDir, String(windowSize.width), String(windowSize.height),
+      ], { encoding: 'utf8' });
+      const cues = JSON.parse(manifestRaw.trim() || '[]');
+      const args = ['-y', '-loglevel', 'error', '-i', rawMkvPath];
+      for (const c of cues) {
+        args.push('-i', c.path);
+      }
+      const chains = [`[0:v]${cropScale}[v0]`];
+      let prev = 'v0';
+      cues.forEach((c, idx) => {
+        const next = idx === cues.length - 1 ? 'vout' : `v${idx + 1}`;
+        chains.push(`[${prev}][${idx + 1}:v]overlay=${c.x}:${c.y}:enable='between(t,${c.start.toFixed(3)},${c.end.toFixed(3)})'[${next}]`);
+        prev = next;
+      });
+      const filterComplex = chains.join(';');
+      args.push(
+        '-filter_complex', filterComplex,
+        '-map', `[${prev}]`,
+        '-c:v', 'libx264', '-preset', 'medium', '-crf', '18',
+        '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+        subtitledMp4Path,
+      );
+      execFileSync(ffmpegBin, args, { stdio: 'inherit' });
+      fs.rmSync(tmpSubDir, { recursive: true, force: true });
+    }
   }
 }
