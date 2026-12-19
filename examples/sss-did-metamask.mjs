@@ -98,12 +98,12 @@ try {
   console.log('BEAT 1:');
   // === BEAT 1: Intro + Pilih MetaMask (native dropdown) + Kenapa 3 dari 5 & 2 Kunci ===
   let end = tracker.start('Halo, di sini saya akan mendemokan sistem pemulihan identitas terdesentralisasi atau DID berbasis Shamir Secret Sharing 3 dari 5 yang berjalan langsung di Hyperledger Besu dengan dompet MetaMask.');
-  await hc.idleWander(3300);
-  end();
+  await hc.idleWander(1200);
+  await end(hc);
 
   end = tracker.start('Kenapa kita pakai skema 3 dari 5? Supaya kalau 1 atau 2 guardian tidak aktif, pemilik tetap bisa memulihkan akun, tetapi 1 atau 2 guardian yang nakal tidak bisa mencuri kunci karena ambang minimalnya 3 share.');
-  await hc.idleWander(3500);
-  end();
+  await hc.idleWander(1200);
+  await end(hc);
 
   end = tracker.start('Kita juga memisahkan auth key untuk login harian dengan recovery key untuk pemulihan. Di sini saya pilih MetaMask lewat dropdown penanda tangan autentikasi, lalu klik Buat identitas 3-of-5.');
   const signerSelect = app.locator('select').last();
@@ -116,7 +116,7 @@ try {
   if (!hasPopupOrBusy && (await createBtn.isVisible().catch(() => false))) {
     await hc.click(createBtn);
   }
-  end();
+  await end(hc);
 
   // Approve MetaMask Connect + 2 EIP-191 Sign popups with real OS cursor
   end = tracker.start('MetaMask muncul untuk menghubungkan Account 1 dan menandatangani registrasi identitas. Private key tetap aman di MetaMask, sedangkan 5 share recovery key disegel per guardian lalu langsung dihapus dari browser.');
@@ -129,7 +129,7 @@ try {
   await app.bringToFront();
   await app.getByText(/Identitas aktif|versi 1/i).first().waitFor({ timeout: 25000 }).catch(() => {});
   await sleep(humanDelay(1200, 0.22, 850, 1650));
-  end();
+  await end(hc);
 
   end = tracker.start('Identitas DID versi 1 sudah aktif. Bisa dilihat share di perangkat nol dan envelope tersimpan lima. Di blockchain Besu hanya tersimpan kunci publik dan Merkle root, bukan isi share.');
   const statusHint = app.getByText(/Identitas aktif|versi 1/i).first();
@@ -141,13 +141,13 @@ try {
     await hc.circleElement(shareMetric, { loops: 1.15, padding: 16 });
   }
   await hc.idleWander(1400);
-  end();
+  await end(hc);
 
   console.log('BEAT 2:');
   // === BEAT 2: Login Lintas Aplikasi (Portal Klinik & Pasar Digital) via MetaMask EIP-712 ===
   end = tracker.start('Selanjutnya kita masuk ke tab Aplikasi untuk menguji login lintas layanan dengan satu DID tanpa password baru.');
   await hc.switchTab(app.getByRole('button', { name: /^Aplikasi$/i }), 1050);
-  end();
+  await end(hc);
 
   end = tracker.start('Saya klik Masuk ke Portal Klinik. MetaMask meminta tanda tangan EIP-712 yang terikat domain aplikasi, chain ID, dan nonce sekali pakai supaya tanda tangan tidak bisa dicuri untuk login ke aplikasi lain.');
   await hc.click(app.getByRole('button', { name: /Masuk ke Portal Klinik/i }));
@@ -159,7 +159,7 @@ try {
   });
   await app.bringToFront();
   await sleep(humanDelay(1100, 0.22, 800, 1500));
-  end();
+  await end(hc);
 
   end = tracker.start('Sesi Portal Klinik aktif. Sekarang kita coba login juga ke Pasar Digital menggunakan DID yang sama, dan MetaMask kembali memverifikasi challenge EIP-712 dengan domain Pasar Digital.');
   await hc.click(app.getByRole('button', { name: /Masuk ke Pasar Digital/i }));
@@ -171,15 +171,15 @@ try {
   });
   await app.bringToFront();
   await sleep(humanDelay(1200, 0.22, 850, 1650));
-  end();
+  await end(hc);
 
   console.log('BEAT 3:');
   // === BEAT 3: Rotasi Auth Key (v1 -> v2) via Right-Side MetaMask Panel, lalu Simulasi Perangkat Hilang ===
   end = tracker.start('Sekarang kita kembali ke tab Identitas. Jika pemilik ingin merotasi auth key secara rutin, kita tidak perlu mengganggu guardian atau menunggu timelock karena kunci lama masih kita pegang.');
   await hc.switchTab(app.getByRole('button', { name: /^Identitas$/i }), 1050);
-  end();
+  await end(hc);
 
-  end = tracker.start('Di mode MetaMask, kita klik ikon MetaMask di kanan atas untuk pindah ke Account 2 sebagai kunci tujuan baru, klik Pilih akun MetaMask baru, lalu balik ke Account 1 untuk menandatangani rotasi ke versi 2.');
+  end = tracker.start('Di mode MetaMask, kita buka panel kanan untuk pindah ke Account 2 sebagai kunci baru, lalu klik Pilih akun MetaMask baru.');
   await switchMetaMaskAccountViaSidePanel(app, 1, { hc, pauseMs: 750 });
   await hc.click(app.getByRole('button', { name: /Pilih akun MetaMask baru/i }));
   await approveMetaMaskUntil(ctx, () => app.getByRole('button', { name: /^Rotasi auth key$/i }).isVisible(), {
@@ -189,7 +189,9 @@ try {
     urls,
   });
   await app.bringToFront();
-  await sleep(humanDelay(750, 0.24, 520, 1100));
+  await end(hc);
+
+  end = tracker.start('Sekarang kita balik ke Account 1 lewat panel MetaMask di kanan, lalu klik Rotasi auth key untuk menandatangani perpindahan ke versi 2.');
   await switchMetaMaskAccountViaSidePanel(app, 0, { hc, pauseMs: 750 });
   await hc.click(app.getByRole('button', { name: /Rotasi auth key/i }));
   await approveMetaMaskUntil(
@@ -198,8 +200,7 @@ try {
     { hc, pauseBeforeClickMs: 1150, maxMs: 25000, urls },
   );
   await app.bringToFront();
-  await sleep(humanDelay(1300, 0.22, 950, 1750));
-  end();
+  await end(hc);
 
   // Re-login Portal Klinik with Account 2
   end = tracker.start('DID sudah naik ke versi 2 dengan Account 2. Saya pindah ke Account 2 lewat MetaMask di kanan, buka tab Aplikasi, cek sesi lama yang otomatis dicabut, lalu klik Login ulang di Portal Klinik.');
@@ -217,7 +218,7 @@ try {
   });
   await app.bringToFront();
   await sleep(humanDelay(1050, 0.22, 750, 1450));
-  end();
+  await end(hc);
 
   // Simulate lost device
   end = tracker.start('Sekarang kita masuk ke skenario utama, yaitu perangkat atau dompet hilang. Saya kembali ke tab Identitas lalu klik Simulasikan perangkat hilang.');
@@ -226,7 +227,7 @@ try {
   await sleep(humanDelay(620, 0.25, 420, 920));
   await hc.click(app.getByRole('button', { name: /Ya, hilang/i }));
   await sleep(humanDelay(1350, 0.22, 1000, 1800));
-  end();
+  await end(hc);
 
   console.log('BEAT 4:');
   // === BEAT 4: Simulasi Serangan Penyerang (Permintaan Asing) ===
@@ -262,12 +263,12 @@ try {
   await warnEl.waitFor({ timeout: 20000 });
   await hc.circleElement(warnEl, { loops: 1.2, padding: 18 });
   await hc.idleWander(900);
-  end();
+  await end(hc);
 
   end = tracker.start('Penyerang tetap tidak bisa mengambil alih akun karena tidak punya 3 share recovery key dan tertahan timelock 20 detik. Pemilik asli bisa membatalkannya lewat guardian. Saya klik Batalkan lewat guardian.');
   await hc.click(app.getByRole('button', { name: /Batalkan lewat guardian/i }));
   await sleep(humanDelay(1500, 0.2, 1100, 1950));
-  end();
+  await end(hc);
 
   const cancelCode = await app.evaluate(() => {
     const m = document.body.innerText.match(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/);
@@ -299,7 +300,7 @@ try {
       const endWrong = tracker.start('Pertama kita uji jika guardian memasukkan kode tiket yang salah. Sistem langsung menolak dan menyembunyikan tombol setuju sehingga share tidak pernah bocor ke permintaan palsu.');
       await hc.type(codeInput, 'ZZZZ-ZZZZ');
       await sleep(humanDelay(1900, 0.2, 1400, 2400));
-      endWrong();
+      await endWrong(hc);
     }
     const endApprove = tracker.start(
       testWrongCode
@@ -321,7 +322,7 @@ try {
       await doneBtn.waitFor({ timeout: 20000 });
       await sleep(humanDelay(480, 0.28, 300, 780));
     }
-    endApprove();
+    await endApprove(hc);
   }
 
   console.log('BEAT 5:');
@@ -332,7 +333,7 @@ try {
     await hc.selectText(cancelCodeEl, { copy: true, holdMs: 550 });
   }
   await sleep(humanDelay(550, 0.25, 350, 850));
-  end();
+  await end(hc);
 
   await runGuardiansApproval(cancelCode, ['g1', 'g2', 'g4'], true, false);
 
@@ -341,12 +342,15 @@ try {
   await hc.click(app.getByRole('button', { name: /Rekonstruksi recovery key & batalkan/i }));
   await app.getByText('Ada permintaan pemulihan yang bukan dari perangkat ini').waitFor({ state: 'detached', timeout: 45000 }).catch(() => {});
   await sleep(humanDelay(1600, 0.22, 1200, 2100));
-  end();
+  await end(hc);
 
   console.log('BEAT 6:');
   // === BEAT 6: Pemulihan Resmi ke MetaMask Account 3 + Kombinasi Berbeda (g2, g3, g5) + Timelock 20s ===
-  end = tracker.start('Serangan berhasil dibatalkan dan recovery key langsung dihapus dari memori browser. Sekarang pemilik berpindah ke Account 3 lewat ikon MetaMask di kanan atas, lalu membuka permintaan pemulihan resmi.');
+  end = tracker.start('Serangan berhasil dibatalkan dan recovery key langsung dihapus dari memori browser. Sekarang pemilik berpindah ke Account 3 lewat panel MetaMask di kanan.');
   await switchMetaMaskAccountViaSidePanel(app, 2, { hc, pauseMs: 750 });
+  await end(hc);
+
+  end = tracker.start('Selanjutnya kita pastikan penanda tangan baru memakai MetaMask, lalu klik Mulai permintaan pemulihan dan setujui koneksi Account 3 di MetaMask.');
   const recSelect = app.locator('select').last();
   if (await recSelect.isVisible().catch(() => false)) {
     await hc.selectNativeDropdown(recSelect, 'metamask');
@@ -366,8 +370,7 @@ try {
   });
   await app.bringToFront();
   await app.getByText('Kode verifikasi tiket', { exact: true }).waitFor({ timeout: 30000 }).catch(() => {});
-  await sleep(humanDelay(1100, 0.22, 800, 1500));
-  end();
+  await end(hc);
 
   const recCode = await app.evaluate(() => {
     const m = document.body.innerText.match(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/);
@@ -395,7 +398,7 @@ try {
     if (enabled) break;
     await hc.idleWander(1000);
   }
-  end();
+  await end(hc);
 
   end = tracker.start('Timelock selesai. Saya klik Ambil share, rekonstruksi dan pulihkan. Akun langsung pulih ke versi 3 memakai Account 3 MetaMask, dan 5 share baru diterbitkan supaya share lama tidak bisa dipakai lagi.');
   await hc.click(execBtn);
@@ -410,7 +413,7 @@ try {
   await recoveredHeading.waitFor({ timeout: 30000 }).catch(() => {});
   await hc.underlineElement(recoveredHeading);
   await hc.idleWander(1600);
-  end();
+  await end(hc);
 
   console.log('BEAT 7:');
   // === BEAT 7: Bukti Pencabutan Sesi Lama (Aplikasi -> Cek sesi aktif) ===
@@ -423,7 +426,7 @@ try {
     await sleep(humanDelay(1250, 0.22, 900, 1700));
   }
   await hc.idleWander(1600);
-  end();
+  await end(hc);
 
   console.log('BEAT 8:');
   // === BEAT 8: Jejak Audit On-Chain (Riwayat) & Penutup ===
@@ -433,11 +436,11 @@ try {
   await hc.idleWander(1300);
   await hc.smoothScroll(360, 18);
   await hc.idleWander(900);
-  end();
+  await end(hc);
 
   end = tracker.start('Sekian demo sistem pemulihan DID menggunakan Shamir Secret Sharing 3 dari 5 dan MetaMask dari saya, terima kasih.');
   await hc.idleWander(2100);
-  end();
+  await end(hc);
 
 } finally {
   console.log('4) Stopping ffmpeg & OS cursor driver gracefully...');

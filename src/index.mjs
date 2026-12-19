@@ -19,6 +19,7 @@ export {
   fmtMmSs,
   detectScreenIndex,
   CueTracker,
+  readingDurationMs,
   startScreenRecording,
   stopScreenRecording,
   encodeDualMp4,

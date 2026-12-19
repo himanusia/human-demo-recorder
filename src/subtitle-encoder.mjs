@@ -39,9 +39,24 @@ export function detectScreenIndex(ffmpegBin = '/opt/homebrew/bin/ffmpeg') {
 /**
  * Tracks spoken narration beats aligned to recording wall-clock time.
  */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Compute natural reading / spoken-dubbing duration for a subtitle line.
+ * Indonesian conversational narration sits comfortably around 130-145 WPM.
+ */
+export function readingDurationMs(text, { wpm = 138, minMs = 2800, padMs = 750 } = {}) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(minMs, Math.round((words / wpm) * 60000) + padMs);
+}
+
 export class CueTracker {
-  constructor(t0 = Date.now()) {
+  constructor(t0 = Date.now(), { wpm = 138, minMs = 2800, padMs = 750, gapMs = 180 } = {}) {
     this.t0 = t0;
+    this.wpm = wpm;
+    this.minMs = minMs;
+    this.padMs = padMs;
+    this.gapMs = gapMs;
     this.cues = [];
   }
 
@@ -50,13 +65,36 @@ export class CueTracker {
     this.cues = [];
   }
 
-  start(text) {
-    const startMs = Date.now() - this.t0;
-    return () => {
+  /**
+   * Start a narration cue. Returns an async `end(hc)` finisher that ensures
+   * the cue stays on screen long enough to read/dub comfortably (using
+   * hc.idleWander(remaining) so the cursor stays naturally alive).
+   */
+  start(text, opts = {}) {
+    const startWall = Date.now();
+    const startMs = startWall - this.t0;
+    const targetMs = readingDurationMs(text, {
+      wpm: opts.wpm ?? this.wpm,
+      minMs: opts.minMs ?? this.minMs,
+      padMs: opts.padMs ?? this.padMs,
+    });
+    return async (hc = null) => {
+      const elapsed = Date.now() - startWall;
+      const remaining = targetMs - elapsed;
+      if (remaining > 180) {
+        if (hc?.idleWander) {
+          await hc.idleWander(remaining);
+        } else {
+          await sleep(remaining);
+        }
+      } else {
+        await sleep(220);
+      }
       const endMs = Date.now() - this.t0;
       const start = Math.max(0, startMs / 1000);
-      const end = Math.max(start + 1.2, endMs / 1000);
+      const end = Math.max(start + 1.5, endMs / 1000);
       this.cues.push({ start, end, text });
+      if (this.gapMs > 0) await sleep(this.gapMs);
     };
   }
 
