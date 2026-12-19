@@ -109,7 +109,13 @@ try {
   const signerSelect = app.locator('select').last();
   await hc.selectNativeDropdown(signerSelect, 'metamask');
   await sleep(humanDelay(520, 0.25, 320, 820));
-  await hc.click(app.getByRole('button', { name: /Buat identitas 3-of-5/i }));
+  const createBtn = app.getByRole('button', { name: /Buat identitas 3-of-5/i });
+  await hc.click(createBtn);
+  await sleep(600);
+  const hasPopupOrBusy = (await createBtn.isDisabled().catch(() => false)) || ctx.pages().some((p) => p.url().includes('notification.html'));
+  if (!hasPopupOrBusy && (await createBtn.isVisible().catch(() => false))) {
+    await hc.click(createBtn);
+  }
   end();
 
   // Approve MetaMask Connect + 2 EIP-191 Sign popups with real OS cursor
@@ -336,7 +342,13 @@ try {
   if (await recSelect.isVisible().catch(() => false)) {
     await hc.selectNativeDropdown(recSelect, 'metamask');
   }
-  await hc.click(app.getByRole('button', { name: /Mulai permintaan pemulihan/i }));
+  const startRecBtn = app.getByRole('button', { name: /Mulai permintaan pemulihan/i });
+  await hc.click(startRecBtn);
+  await sleep(600);
+  const hasRecPopupOrBusy = (await startRecBtn.isDisabled().catch(() => false)) || ctx.pages().some((p) => p.url().includes('notification.html'));
+  if (!hasRecPopupOrBusy && (await startRecBtn.isVisible().catch(() => false))) {
+    await hc.click(startRecBtn);
+  }
   await approveMetaMaskUntil(ctx, () => app.evaluate(() => /\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/.test(document.body.innerText)), {
     hc,
     pauseBeforeClickMs: 1150,

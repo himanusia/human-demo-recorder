@@ -250,7 +250,7 @@ export async function approveMetaMaskUntil(ctx, doneFn, {
       (p) => !p.isClosed() && (p.url().includes('notification.html') || p.url().includes('#/confirm') || p.url().includes('#/connect'))
     );
 
-    if (!popup && Date.now() - lastActionMs > 7000 && (!fallbackTab || fallbackTab.isClosed())) {
+    if (!popup && Date.now() - lastActionMs > 4500 && (!fallbackTab || fallbackTab.isClosed())) {
       const p = await ctx.newPage();
       await p.goto(urls.notification, { waitUntil: 'domcontentloaded' }).catch(() => {});
       await sleep(700);
