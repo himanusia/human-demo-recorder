@@ -1,0 +1,23 @@
+{
+  "name": "human-demo-recorder",
+  "version": "1.0.0",
+  "description": "Record natural human-like browser + MetaMask walkthrough demos on macOS with Cubic Bezier Fitts's Law cursor, copy-paste vs typing cadence, clean dubbing MP4, and floating subtitles.",
+  "type": "module",
+  "main": "src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./cursor": "./src/human-cursor.mjs",
+    "./metamask": "./src/metamask.mjs",
+    "./subtitles": "./src/subtitle-encoder.mjs"
+  },
+  "keywords": [
+    "playwright",
+    "demo-recorder",
+    "human-cursor",
+    "ghost-cursor",
+    "metamask",
+    "ffmpeg",
+    "subtitles"
+  ],
+  "license": "MIT"
+}
